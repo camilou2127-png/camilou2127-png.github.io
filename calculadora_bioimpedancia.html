@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculadora Bioimpedancia Estimativa</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-b from-slate-900 to-slate-950 text-slate-100 font-sans min-h-screen flex items-center justify-center p-6">
+  <div class="max-w-3xl w-full">
+    <div class="bg-slate-800/40 shadow-xl rounded-2xl p-8 backdrop-blur">
+      <h1 class="text-2xl font-bold text-cyan-400 flex items-center gap-2">
+        <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 2L2 7v7c0 5 5 9 10 9s10-4 10-9V7l-10-5z"/></svg>
+        Calculadora tipo Bioimpedancia
+      </h1>
+      <p class="text-sm text-slate-400 mt-1">Estimación basada en altura, peso y fórmulas simplificadas.</p>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-6">
+        <div>
+          <label class="block text-sm mb-1">Altura (m)</label>
+          <input id="height" type="number" step="0.01" placeholder="1.75" value="1.75" class="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+        </div>
+        <div>
+          <label class="block text-sm mb-1">Peso (kg)</label>
+          <input id="weight" type="number" step="0.1" placeholder="75" value="75" class="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+        </div>
+        <div>
+          <label class="block text-sm mb-1">Edad (años) <span class="text-slate-500">(opcional)</span></label>
+          <input id="age" type="number" step="1" min="10" placeholder="30" class="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+        </div>
+        <div>
+          <label class="block text-sm mb-1">Sexo <span class="text-slate-500">(opcional)</span></label>
+          <select id="sex" class="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+            <option value="unknown">No especificado</option>
+            <option value="male">Masculino</option>
+            <option value="female">Femenino</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="calc" class="mt-6 w-full py-3 rounded-xl bg-cyan-400 text-slate-900 font-semibold hover:bg-cyan-300 transition">Calcular</button>
+
+      <div id="results" class="grid md:grid-cols-2 gap-4 mt-8"></div>
+
+      <p class="text-xs text-slate-500 mt-6">⚠️ Esta herramienta usa fórmulas aproximadas (IMC, Deurenberg, Mifflin-St Jeor, proporciones empíricas) y no reemplaza un análisis clínico con bioimpedancia real.</p>
+
+      <div class="mt-6 flex justify-center">
+        <button id="qrBtn" class="px-4 py-2 rounded-xl bg-purple-400 text-slate-900 font-semibold hover:bg-purple-300 transition">Generar QR para usar en celular</button>
+      </div>
+      <div id="qrcode" class="flex justify-center mt-4"></div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    function round(v,n){return Math.round(v*(10**n))/(10**n)}
+    function addResult(title,val){
+      const resDiv = document.createElement('div')
+      resDiv.className = "bg-slate-900/40 rounded-xl p-4 shadow"
+      resDiv.innerHTML = `<h3 class="text-cyan-300 font-semibold mb-1">${title}</h3><p>${val}</p>`
+      document.getElementById('results').appendChild(resDiv)
+    }
+
+    document.getElementById('calc').addEventListener('click', ()=>{
+      document.getElementById('results').innerHTML = ''
+      const h = parseFloat(document.getElementById('height').value)
+      const w = parseFloat(document.getElementById('weight').value)
+      let age = parseInt(document.getElementById('age').value)
+      const sexSel = document.getElementById('sex').value
+      if(!h || !w || h<=0 || w<=0){alert('Introduce altura y peso válidos.');return}
+      if(!age || age<=0) age = 30
+
+      const bmi = w/(h*h)
+      addResult('Índice de Masa Corporal (IMC)', round(bmi,2)+' kg/m²')
+
+      let sex = 0.5
+      if(sexSel==='male') sex = 1
+      if(sexSel==='female') sex = 0
+      const bf = 1.20*bmi + 0.23*age - 10.8*sex - 5.4
+      const bfClamped = Math.max(2, Math.min(60, bf))
+      addResult('% Grasa corporal (estimado)', round(bfClamped,2)+' %')
+
+      const fm = w * (bfClamped/100)
+      const ffm = w - fm
+      addResult('Masa grasa (kg)', round(fm,2)+' kg')
+
+      const tbw = 0.732 * ffm
+      const tbwPct = (tbw / w) * 100
+      addResult('% Agua corporal total', round(tbwPct,2)+' % ('+round(tbw,2)+' kg)')
+
+      const smm = 0.43 * ffm
+      addResult('Masa muscular esquelética (kg)', round(smm,2)+' kg (estimado)')
+
+      const bone = 0.04 * w
+      addResult('Masa ósea (kg)', round(bone,2)+' kg (estimado)')
+
+      let visceral_fraction = 0.08 + (bmi - 22) * 0.02
+      if(visceral_fraction < 0.04) visceral_fraction = 0.04
+      if(visceral_fraction > 0.30) visceral_fraction = 0.30
+      const visceral_mass = fm * visceral_fraction
+      const visceral_pct_total = (visceral_mass / w) * 100
+      addResult('% Grasa visceral', round(visceral_pct_total,2)+' % del peso ('+round(visceral_mass,2)+' kg)')
+
+      const height_cm = h*100
+      const bmr_m = 10*w + 6.25*height_cm - 5*age + 5
+      const bmr_f = 10*w + 6.25*height_cm - 5*age - 161
+      let bmr
+      if(sexSel==='male') bmr = bmr_m
+      else if(sexSel==='female') bmr = bmr_f
+      else bmr = (bmr_m + bmr_f)/2
+      addResult('Metabolismo basal (kcal/día)', Math.round(bmr)+' kcal/día')
+    })
+
+    document.getElementById('qrBtn').addEventListener('click', ()=>{
+      const qrcodeDiv = document.getElementById('qrcode')
+      qrcodeDiv.innerHTML = ''
+      new QRCode(qrcodeDiv, {
+        text: window.location.href,
+        width: 200,
+        height: 200
+      })
+    })
+  </script>
+</body>
+</html>
